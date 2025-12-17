@@ -1,224 +1,303 @@
+#coding=utf-8
+#!/usr/bin/python
 """
-企业监控功能使用示例
+天眼查API接口测试示例
 
-展示如何使用企业监控功能
+包含三个主要接口：
+1. 工商信息变更接口
+2. 司法风险接口
+3. 企业经营异常接口
+
+注意：
+- token 可以从天眼查 数据中心 -> 我的接口 中获取
+- 需要安装 requests 库：pip install requests
+- token 会自动从主干目录的 .env 文件中读取 TIANYANCHA_API_TOKEN 环境变量
 """
 
-import asyncio
-from models.company import MonitorConfig
-from services.company_monitor import CompanyMonitorService
-from scheduler import get_scheduler
+import os
+import sys
+from pathlib import Path
+import requests
+import json
+from typing import Optional, Dict, Any
+from dotenv import load_dotenv
+from datetime import datetime
 
-# ==================== 示例1：单次查询企业信息 ====================
-
-async def example_1_query_company():
-    """示例1：查询单个企业的信息"""
-    print("\n" + "="*60)
-    print("示例1：查询单个企业信息")
-    print("="*60)
-    
-    from crawlers import TianYanChaCrawler
-    
-    # 创建爬虫
-    crawler = TianYanChaCrawler({
-        "api_token": "你的天眼查API_Token",
-        "timeout": 30,
-        "retry_times": 3
-    })
-    
-    # 查询企业信息
-    company_info = await crawler.get_company_info("北京百度网讯科技有限公司")
-    
-    if company_info:
-        print(f"✅ 查询成功!")
-        print(f"   企业名称: {company_info.company_name}")
-        print(f"   法定代表人: {company_info.legal_person}")
-        print(f"   注册资本: {company_info.registered_capital}")
-        print(f"   经营状态: {company_info.business_status}")
-        print(f"   司法风险: {company_info.judicial_risks}")
-        print(f"   风险级别: {company_info.risk_level}")
-    else:
-        print("❌ 查询失败")
+# 加载 feishu_assistant 目录下的 .env 文件
+project_root = Path(__file__).parent.parent  # feishu_assistant 目录
+env_path = project_root / '.env'
+if env_path.exists():
+    load_dotenv(env_path, override=True)  # override=True 确保覆盖已存在的环境变量
+    print(f"✅ 已加载环境变量文件: {env_path}")
+else:
+    print(f"⚠️  未找到环境变量文件: {env_path}")
 
 
-# ==================== 示例2：批量监控企业 ====================
-
-async def example_2_batch_monitor():
-    """示例2：批量监控多个企业"""
-    print("\n" + "="*60)
-    print("示例2：批量监控企业")
-    print("="*60)
+class TianYanChaAPI:
+    """天眼查API封装类"""
     
-    # 创建监控配置
-    config = MonitorConfig(
-        companies=[
-            "北京百度网讯科技有限公司",
-            "阿里巴巴（中国）有限公司",
-            "腾讯科技（深圳）有限公司"
-        ],
-        bitable_app_token="你的飞书表格app_token",
-        bitable_table_id="你的飞书表格table_id",
-        schedule_cron="0 9 * * 1",  # 每周一9点
-        data_source="tianyancha",
-        crawler_config={
-            "api_token": "你的天眼查API_Token"
-        }
-    )
+    def __init__(self, token: Optional[str] = None):
+        """
+        初始化天眼查API客户端
+        
+        Args:
+            token: 天眼查API token，如果不提供则从环境变量 TIANYANCHA_API_TOKEN 读取
+        """
+        if token is None:
+            token = os.getenv('TIANYANCHA_API_TOKEN')
+            if not token:
+                raise ValueError(
+                    "未找到天眼查API Token！\n"
+                    "请在主干目录的 .env 文件中配置 TIANYANCHA_API_TOKEN，\n"
+                    "或者在初始化时传入 token 参数"
+                )
+            print(f"✅ 已从环境变量读取 TIANYANCHA_API_TOKEN")
+        
+        self.token = token
+        self.base_url = "http://open.api.tianyancha.com"
+        self.headers = {'Authorization': self.token}
     
-    # 创建监控服务
-    monitor_service = CompanyMonitorService(config)
+    def get_business_changes(self, company_name: str) -> Optional[Dict[str, Any]]:
+        """
+        获取工商信息变更
+        
+        Args:
+            company_name: 公司名称或公司ID
+            
+        Returns:
+            工商信息变更数据，失败返回None
+        """
+        print(f"\n{'='*60}")
+        print(f"查询工商信息变更: {company_name}")
+        print(f"{'='*60}")
+        
+        url = f"{self.base_url}/services/open/cb/ic/2.0?keyword={company_name}"
+        
+        try:
+            response = requests.get(url, headers=self.headers, timeout=30)
+            print(f"状态码: {response.status_code}")
+            
+            if response.status_code == 200:
+                result = response.json()
+                print(f"响应数据: {json.dumps(result, ensure_ascii=False, indent=2)}")
+                return result
+            else:
+                print(f"请求失败: {response.text}")
+                return None
+                
+        except Exception as e:
+            print(f"请求异常: {str(e)}")
+            return None
     
-    # 执行监控
-    results = await monitor_service.monitor_all_companies()
+    def get_judicial_risks(self, company_name: str) -> Optional[Dict[str, Any]]:
+        """
+        获取司法风险
+        
+        Args:
+            company_name: 公司名称
+            
+        Returns:
+            司法风险数据，失败返回None
+        """
+        print(f"\n{'='*60}")
+        print(f"查询司法风险: {company_name}")
+        print(f"{'='*60}")
+        
+        url = f"{self.base_url}/services/open/cb/judicial/2.0?keyword={company_name}"
+        
+        try:
+            response = requests.get(url, headers=self.headers, timeout=30)
+            print(f"状态码: {response.status_code}")
+            
+            if response.status_code == 200:
+                result = response.json()
+                print(f"响应数据: {json.dumps(result, ensure_ascii=False, indent=2)}")
+                return result
+            else:
+                print(f"请求失败: {response.text}")
+                return None
+                
+        except Exception as e:
+            print(f"请求异常: {str(e)}")
+            return None
     
-    print(f"✅ 监控完成!")
-    print(f"   总计: {results['total']} 家")
-    print(f"   成功: {results['success']} 家")
-    print(f"   失败: {results['failed']} 家")
-    print(f"   变更: {results['changes_found']} 条")
-
-
-# ==================== 示例3：配置定时任务 ====================
-
-def example_3_setup_schedule():
-    """示例3：配置定时监控任务"""
-    print("\n" + "="*60)
-    print("示例3：配置定时任务")
-    print("="*60)
-    
-    # 创建监控配置
-    config = MonitorConfig(
-        companies=[
-            "北京百度网讯科技有限公司",
-            "阿里巴巴（中国）有限公司"
-        ],
-        bitable_app_token="你的飞书表格app_token",
-        bitable_table_id="你的飞书表格table_id",
-        schedule_cron="0 9 * * 1",  # 每周一9点
-        data_source="tianyancha",
-        crawler_config={
-            "api_token": "你的天眼查API_Token"
-        }
-    )
-    
-    # 获取调度器
-    scheduler = get_scheduler()
-    
-    # 启动调度器
-    scheduler.start()
-    
-    # 添加定时任务
-    success = scheduler.add_company_monitor_job(config, job_id="my_monitor")
-    
-    if success:
-        print("✅ 定时任务配置成功!")
-        jobs = scheduler.get_jobs()
-        for job_id, job_info in jobs.items():
-            print(f"   任务: {job_info['name']}")
-            print(f"   下次执行: {job_info['next_run_time']}")
-    else:
-        print("❌ 配置失败")
-
-
-# ==================== 示例4：查询变更信息 ====================
-
-async def example_4_get_changes():
-    """示例4：查询企业变更信息"""
-    print("\n" + "="*60)
-    print("示例4：查询企业变更")
-    print("="*60)
-    
-    from crawlers import TianYanChaCrawler
-    
-    crawler = TianYanChaCrawler({
-        "api_token": "你的天眼查API_Token"
-    })
-    
-    # 查询最近7天的变更
-    changes = await crawler.get_company_changes("北京百度网讯科技有限公司", days=7)
-    
-    print(f"✅ 找到 {len(changes)} 条变更记录")
-    
-    for i, change in enumerate(changes, 1):
-        print(f"\n变更 {i}:")
-        print(f"   类型: {change.change_type}")
-        print(f"   日期: {change.change_date}")
-        print(f"   描述: {change.change_description}")
-
-
-# ==================== 示例5：使用企查查数据源 ====================
-
-async def example_5_qichacha():
-    """示例5：使用企查查数据源"""
-    print("\n" + "="*60)
-    print("示例5：使用企查查数据源")
-    print("="*60)
-    
-    from crawlers import QiChaChaCrawler
-    
-    # 创建企查查爬虫
-    crawler = QiChaChaCrawler({
-        "api_key": "你的企查查API_Key",
-        "api_secret": "你的企查查API_Secret"
-    })
-    
-    # 查询企业信息
-    company_info = await crawler.get_company_info("北京百度网讯科技有限公司")
-    
-    if company_info:
-        print(f"✅ 查询成功!")
-        print(f"   企业名称: {company_info.company_name}")
-        print(f"   数据来源: {company_info.data_source}")
-
-
-# ==================== 示例6：监控单个企业 ====================
-
-async def example_6_single_company():
-    """示例6：监控单个企业并同步到飞书"""
-    print("\n" + "="*60)
-    print("示例6：监控单个企业")
-    print("="*60)
-    
-    config = MonitorConfig(
-        companies=["北京百度网讯科技有限公司"],
-        bitable_app_token="你的飞书表格app_token",
-        bitable_table_id="你的飞书表格table_id",
-        data_source="tianyancha",
-        crawler_config={
-            "api_token": "你的天眼查API_Token"
-        }
-    )
-    
-    monitor_service = CompanyMonitorService(config)
-    result = await monitor_service.monitor_single_company("北京百度网讯科技有限公司")
-    
-    if result and result['success']:
-        print("✅ 监控成功!")
-        print(f"   变更数: {result['changes_count']}")
-    else:
-        print("❌ 监控失败")
+    def get_abnormal_operations(
+        self, 
+        company_name: str, 
+        page_size: int = 20, 
+        page_num: int = 1
+    ) -> Optional[Dict[str, Any]]:
+        """
+        获取企业经营异常
+        
+        Args:
+            company_name: 公司名称
+            page_size: 每页数量，默认20
+            page_num: 页码，默认1
+            
+        Returns:
+            企业经营异常数据，失败返回None
+        """
+        print(f"\n{'='*60}")
+        print(f"查询企业经营异常: {company_name}")
+        print(f"{'='*60}")
+        
+        url = (f"{self.base_url}/services/open/mr/abnormal/2.0?"
+               f"pageSize={page_size}&keyword={company_name}&pageNum={page_num}")
+        
+        try:
+            response = requests.get(url, headers=self.headers, timeout=30)
+            print(f"状态码: {response.status_code}")
+            
+            if response.status_code == 200:
+                result = response.json()
+                print(f"响应数据: {json.dumps(result, ensure_ascii=False, indent=2)}")
+                return result
+            else:
+                print(f"请求失败: {response.text}")
+                return None
+                
+        except Exception as e:
+            print(f"请求异常: {str(e)}")
+            return None
 
 
-# ==================== 主函数 ====================
+# ==================== 测试示例 ====================
 
-async def main():
-    """主函数"""
+def example_1_business_changes():
+    """示例1：查询工商信息变更"""
     print("\n" + "🏢"*30)
-    print("企业监控功能示例")
+    print("示例1：查询工商信息变更")
     print("🏢"*30)
     
-    # 运行示例（选择一个运行）
+    # 自动从环境变量读取token，也可以手动传入：api = TianYanChaAPI("your_token")
+    api = TianYanChaAPI()
     
-    # await example_1_query_company()
-    # await example_2_batch_monitor()
-    # example_3_setup_schedule()
-    # await example_4_get_changes()
-    # await example_5_qichacha()
-    # await example_6_single_company()
+    # 测试1：使用公司ID查询
+    #result1 = api.get_business_changes("9519792")
     
-    print("\n提示：请修改示例代码中的配置信息后运行")
-    print("取消注释相应的示例函数即可运行")
+    # 测试2：使用公司名称查询
+    result2 = api.get_business_changes("北京百度网讯科技有限公司")
+    
+    return result2
+
+
+def example_2_judicial_risks():
+    """示例2：查询司法风险"""
+    print("\n" + "⚖️"*30)
+    print("示例2：查询司法风险")
+    print("⚖️"*30)
+    
+    # 自动从环境变量读取token
+    api = TianYanChaAPI()
+    
+    # 查询百度的司法风险
+    result = api.get_judicial_risks("广东星云开物科技股份有限公司")
+    
+    return result
+
+
+def example_3_abnormal_operations():
+    """示例3：查询企业经营异常"""
+    print("\n" + "⚠️"*30)
+    print("示例3：查询企业经营异常")
+    print("⚠️"*30)
+    
+    # 自动从环境变量读取token
+    api = TianYanChaAPI()
+    
+    # 查询企业经营异常，每页20条，第1页
+    result = api.get_abnormal_operations(
+        company_name="广东星云开物科技股份有限公司",
+        page_size=20,
+        page_num=1
+    )
+    
+    return result
+
+
+def example_4_batch_query():
+    """示例4：批量查询多个企业的所有信息"""
+    print("\n" + "📊"*30)
+    print("示例4：批量查询企业信息")
+    print("📊"*30)
+    
+    # 自动从环境变量读取token
+    api = TianYanChaAPI()
+    
+    # 要查询的企业列表
+    companies = [
+        "北京百度网讯科技有限公司",
+        "阿里巴巴（中国）有限公司",
+        "腾讯科技（深圳）有限公司"
+    ]
+    
+    results = {}
+    
+    for company in companies:
+        print(f"\n{'#'*60}")
+        print(f"正在查询: {company}")
+        print(f"{'#'*60}")
+        
+        company_data = {
+            'business_changes': api.get_business_changes(company),
+            'judicial_risks': api.get_judicial_risks(company),
+            'abnormal_operations': api.get_abnormal_operations(company)
+        }
+        
+        results[company] = company_data
+    
+    return results
+
+
+def main():
+    """主函数"""
+    # 创建输出目录
+    output_dir = Path(__file__).parent.parent / "test_output"
+    output_dir.mkdir(exist_ok=True)
+    
+    # 生成带时间戳的输出文件名
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_file = output_dir / f"tianyancha_test_{timestamp}.txt"
+    
+    # 重定向输出到文件
+    original_stdout = sys.stdout
+    with open(output_file, 'w', encoding='utf-8') as f:
+        sys.stdout = f
+        
+        print("\n" + "="*60)
+        print("天眼查API接口测试")
+        print("="*60)
+        print("\n💡 Token 配置说明：")
+        print("   1. 在主干目录的 .env 文件中配置 TIANYANCHA_API_TOKEN（推荐）")
+        print("   2. 或在代码中手动传入：api = TianYanChaAPI('your_token')")
+        print("   Token 获取方式：天眼查 -> 数据中心 -> 我的接口\n")
+        
+        # 运行示例（取消注释相应的示例函数即可运行）
+        
+        # 示例1：查询工商信息变更
+        #example_1_business_changes()
+        
+        # 示例2：查询司法风险
+        #example_2_judicial_risks()
+        
+        # 示例3：查询企业经营异常
+        #example_3_abnormal_operations()
+        
+        # 示例4：批量查询
+        # example_4_batch_query()
+        
+        print("\n" + "="*60)
+        print("提示：取消注释上面的示例函数即可运行测试")
+        print("="*60)
+    
+    # 恢复标准输出
+    sys.stdout = original_stdout
+    
+    # 在终端显示简要信息
+    print(f"\n✅ 测试完成！结果已保存到: {output_file}")
+    print(f"📁 文件大小: {output_file.stat().st_size / 1024:.2f} KB")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from .base_crawler import BaseCrawler
 from models.company import CompanyInfo, CompanyChange, ChangeType, RiskLevel
+from config import settings
 
 
 class QiChaChaCrawler(BaseCrawler):
@@ -22,12 +23,12 @@ class QiChaChaCrawler(BaseCrawler):
     
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
-        # 企查查API配置
-        self.api_key = self.config.get("api_key", "")
-        self.api_secret = self.config.get("api_secret", "")
+        # 企查查API配置（优先从配置参数读取，其次从环境变量读取）
+        self.api_key = self.config.get("api_key", "") or settings.QICHACHA_API_KEY
+        self.api_secret = self.config.get("api_secret", "") or settings.QICHACHA_API_SECRET
         
         if self.api_key and self.api_secret:
-            logger.info("使用企查查API模式")
+            logger.info(f"使用企查查API模式 (Key: {self.api_key[:10]}...)")
         else:
             logger.warning("未配置企查查API，将使用模拟数据")
     

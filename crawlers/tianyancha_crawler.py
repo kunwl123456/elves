@@ -9,6 +9,7 @@ import re
 
 from .base_crawler import BaseCrawler
 from models.company import CompanyInfo, CompanyChange, ChangeType, RiskLevel
+from config import settings
 
 
 class TianYanChaCrawler(BaseCrawler):
@@ -25,12 +26,12 @@ class TianYanChaCrawler(BaseCrawler):
     
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
-        # 天眼查API Token（需要申请）
-        self.api_token = self.config.get("api_token", "")
+        # 天眼查API Token（优先从配置参数读取，其次从环境变量读取）
+        self.api_token = self.config.get("api_token", "") or settings.TIANYANCHA_API_TOKEN
         
         if self.api_token:
             self.headers["Authorization"] = f"Bearer {self.api_token}"
-            logger.info("使用天眼查API模式")
+            logger.info(f"使用天眼查API模式 (Token: {self.api_token[:10]}...)")
         else:
             logger.warning("未配置天眼查API Token，将使用网页爬取模式（不推荐）")
     
@@ -74,6 +75,11 @@ class TianYanChaCrawler(BaseCrawler):
                 headers=self.headers
             )
             response.raise_for_status()
+            
+            # 调试：打印响应内容
+            logger.debug(f"API响应状态码: {response.status_code}")
+            logger.debug(f"API响应内容前200字符: {response.text[:200]}")
+            
             search_data = response.json()
             
             if not search_data.get("result", {}).get("items"):
