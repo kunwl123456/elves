@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  feishu-assistant:
+    build: .
+    container_name: feishu-assistant
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./.env:/app/.env
+    environment:
+      - TZ=Asia/Shanghai
+    restart: unless-stopped
+    networks:
+      - feishu-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: feishu-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - feishu-net
+
+networks:
+  feishu-net:
+    driver: bridge
+
+volumes:
+  redis-data:
+

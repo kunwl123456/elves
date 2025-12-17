@@ -1,0 +1,19 @@
+{
+  "说明": "企查查配置示例文件",
+  "companies": [
+    "北京百度网讯科技有限公司",
+    "阿里巴巴（中国）有限公司",
+    "腾讯科技（深圳）有限公司"
+  ],
+  "bitable_app_token": "你的飞书多维表格app_token",
+  "bitable_table_id": "你的飞书多维表格table_id",
+  "schedule_cron": "0 9 * * 1",
+  "data_source": "qcc",
+  "crawler_config": {
+    "api_key": "你的企查查API_Key",
+    "api_secret": "你的企查查API_Secret",
+    "timeout": 30,
+    "retry_times": 3,
+    "use_proxy": false
+  }
+}
